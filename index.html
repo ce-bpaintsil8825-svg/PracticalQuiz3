@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A-Frame Solar System - Practical Quiz</title>
+    <style>
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #02030a;
+      }
+
+      a-scene {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+
+      .a-loader-title {
+        color: #dfeaff;
+      }
+    </style>
+    <!-- Include A-Frame Library -->
+    <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+    <script>
+      AFRAME.registerComponent("starfield", {
+        init: function () {
+          var count = 1400;
+          var positions = new Float32Array(count * 3);
+          var colors = new Float32Array(count * 3);
+          this.brightnesses = new Float32Array(count);
+          this.phases = new Float32Array(count);
+
+          for (var i = 0; i < count; i++) {
+            positions[i * 3] = (Math.random() - 0.5) * 150;
+            positions[i * 3 + 1] = (Math.random() - 0.5) * 110;
+            positions[i * 3 + 2] = -18 - Math.random() * 55;
+
+            var brightness = 0.72 + Math.random() * 0.28;
+            this.brightnesses[i] = brightness;
+            this.phases[i] = Math.random() * Math.PI * 2;
+            var tone = Math.random();
+            colors[i * 3] = Math.min(1, brightness + (tone > 0.8 ? 0.12 : 0));
+            colors[i * 3 + 1] = Math.min(1, brightness + (tone > 0.55 ? 0.06 : 0));
+            colors[i * 3 + 2] = Math.min(1, brightness + (tone < 0.45 ? 0.16 : 0.04));
+          }
+
+          var geometry = new THREE.BufferGeometry();
+          geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+          geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+
+          var material = new THREE.PointsMaterial({
+            size: 0.24,
+            vertexColors: true,
+            sizeAttenuation: true,
+            toneMapped: false
+          });
+
+          this.points = new THREE.Points(geometry, material);
+          this.el.object3D.add(this.points);
+        },
+
+        tick: function (time) {
+          if (time - this.lastTwinkle < 70) return;
+          this.lastTwinkle = time;
+
+          var colors = this.points.geometry.attributes.color.array;
+          for (var i = 0; i < this.brightnesses.length; i++) {
+            var shimmer = 0.65 + (Math.sin(time / 300 + this.phases[i]) + 1) * 0.175;
+            var brightness = this.brightnesses[i] * shimmer;
+            colors[i * 3] = brightness;
+            colors[i * 3 + 1] = brightness;
+            colors[i * 3 + 2] = Math.min(1, brightness + 0.08);
+          }
+          this.points.geometry.attributes.color.needsUpdate = true;
+        },
+
+        remove: function () {
+          this.points.geometry.dispose();
+          this.points.material.dispose();
+          this.el.object3D.remove(this.points);
+        }
+      });
+
+      AFRAME.registerComponent("planet-texture", {
+        schema: { type: "string" },
+
+        init: function () {
+          this.canvas = document.createElement("canvas");
+          this.canvas.width = 512;
+          this.canvas.height = 256;
+          this.context = this.canvas.getContext("2d");
+          this.texture = new THREE.CanvasTexture(this.canvas);
+          this.draw();
+
+          this.applyTexture = this.applyTexture.bind(this);
+          this.el.addEventListener("object3dset", this.applyTexture);
+          this.applyTexture();
+        },
+
+        applyTexture: function () {
+          var mesh = this.el.getObject3D("mesh");
+          if (!mesh) return;
+          mesh.material.map = this.texture;
+          mesh.material.color.set("#ffffff");
+          mesh.material.needsUpdate = true;
+        },
+
+        draw: function () {
+          var ctx = this.context;
+          var planet = this.data;
+          ctx.clearRect(0, 0, 512, 256);
+
+          if (planet === "mercury") {
+            ctx.fillStyle = "#b9a46f";
+            ctx.fillRect(0, 0, 512, 256);
+            ctx.fillStyle = "#91805b";
+            [[80,70,25],[190,150,18],[330,55,30],[420,180,22],[250,50,12],[100,210,14]].forEach(function (c) {
+              ctx.beginPath(); ctx.arc(c[0], c[1], c[2], 0, Math.PI * 2); ctx.fill();
+            });
+          } else if (planet === "venus") {
+            ctx.fillStyle = "#cf632f";
+            ctx.fillRect(0, 0, 512, 256);
+            ctx.fillStyle = "#f0a36b";
+            for (var y = 20; y < 256; y += 42) {
+              ctx.beginPath();
+              ctx.moveTo(0, y);
+              ctx.bezierCurveTo(130, y - 26, 280, y + 28, 512, y - 8);
+              ctx.lineWidth = 24;
+              ctx.strokeStyle = y % 84 === 20 ? "#f1ad70" : "#a94024";
+              ctx.stroke();
+            }
+          } else if (planet === "earth") {
+            ctx.fillStyle = "#4a9dc9";
+            ctx.fillRect(0, 0, 512, 256);
+            ctx.fillStyle = "#67b84a";
+            ctx.beginPath();
+            ctx.moveTo(40,40); ctx.bezierCurveTo(120,0,170,65,145,115);
+            ctx.bezierCurveTo(115,155,150,210,80,230); ctx.bezierCurveTo(30,200,20,120,40,40); ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(260,20); ctx.bezierCurveTo(370,-10,430,45,390,120);
+            ctx.bezierCurveTo(350,155,410,210,330,245); ctx.bezierCurveTo(280,210,230,130,260,20); ctx.fill();
+            ctx.fillStyle = "#d9eef7";
+            ctx.globalAlpha = 0.7;
+            ctx.fillRect(0,25,512,10); ctx.fillRect(0,215,512,8);
+            ctx.globalAlpha = 1;
+          } else if (planet === "mars") {
+            ctx.fillStyle = "#b84a32";
+            ctx.fillRect(0, 0, 512, 256);
+            ctx.fillStyle = "#dca06d";
+            for (var i = 0; i < 8; i++) {
+              ctx.beginPath();
+              ctx.arc(40 + i * 75, 70 + (i % 3) * 55, 18 + (i % 4) * 5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          } else if (planet === "jupiter") {
+            ctx.fillStyle = "#d9c28a";
+            ctx.fillRect(0, 0, 512, 256);
+            var bandColors = ["#b46e43","#e8d69c","#b86f43","#f0dfac","#8e5b3a","#d3b475"];
+            for (var b = 0; b < bandColors.length; b++) {
+              ctx.fillStyle = bandColors[b];
+              ctx.fillRect(0, b * 42 - 4, 512, 32);
+            }
+            ctx.fillStyle = "#a54a31";
+            ctx.beginPath();
+            ctx.ellipse(370, 155, 48, 20, -0.1, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (planet === "saturn") {
+            ctx.fillStyle = "#d8c27e";
+            ctx.fillRect(0, 0, 512, 256);
+            ctx.fillStyle = "#f0dda0";
+            for (var s = 25; s < 256; s += 48) ctx.fillRect(0, s, 512, 16);
+            ctx.fillStyle = "#aa965d";
+            for (var s2 = 55; s2 < 256; s2 += 74) ctx.fillRect(0, s2, 512, 10);
+          } else if (planet === "uranus") {
+            ctx.fillStyle = "#61bdcc";
+            ctx.fillRect(0, 0, 512, 256);
+            ctx.fillStyle = "#82d3dd";
+            for (var u = 25; u < 256; u += 42) ctx.fillRect(0, u, 512, 9);
+          } else if (planet === "neptune") {
+            ctx.fillStyle = "#2c83bb";
+            ctx.fillRect(0, 0, 512, 256);
+            ctx.fillStyle = "#3e9fd2";
+            for (var n = 18; n < 256; n += 50) ctx.fillRect(0, n, 512, 18);
+          } else if (planet === "pluto") {
+            ctx.fillStyle = "#c7ad8e";
+            ctx.fillRect(0, 0, 512, 256);
+            ctx.fillStyle = "#8f7b67";
+            ctx.beginPath(); ctx.arc(160,120,34,0,Math.PI*2); ctx.fill();
+          } else if (planet === "moon") {
+            ctx.fillStyle = "#ddd9cf";
+            ctx.fillRect(0, 0, 512, 256);
+            ctx.fillStyle = "#aaa79f";
+            [[100,70,35],[300,145,26],[420,55,18],[220,220,22],[370,220,14]].forEach(function (c) {
+              ctx.beginPath(); ctx.arc(c[0],c[1],c[2],0,Math.PI*2); ctx.fill();
+            });
+          }
+
+          this.texture.needsUpdate = true;
+        },
+
+        remove: function () {
+          this.el.removeEventListener("object3dset", this.applyTexture);
+          this.texture.dispose();
+        }
+      });
+
+      AFRAME.registerComponent("sun-fire", {
+        init: function () {
+          this.canvas = document.createElement("canvas");
+          this.canvas.width = 512;
+          this.canvas.height = 256;
+          this.context = this.canvas.getContext("2d");
+          this.texture = new THREE.CanvasTexture(this.canvas);
+          this.lastDraw = 0;
+          this.drawFire(0);
+
+          this.applyTexture = this.applyTexture.bind(this);
+          this.el.addEventListener("object3dset", this.applyTexture);
+          this.applyTexture();
+        },
+
+        applyTexture: function () {
+          var mesh = this.el.getObject3D("mesh");
+          if (!mesh) return;
+
+          mesh.material.map = this.texture;
+          mesh.material.color.set("#ffffff");
+          mesh.material.needsUpdate = true;
+        },
+
+        drawFire: function (time) {
+          var context = this.context;
+          var gradient = context.createLinearGradient(0, 0, 0, this.canvas.height);
+          gradient.addColorStop(0, "#ff4b00");
+          gradient.addColorStop(0.35, "#ffbd00");
+          gradient.addColorStop(0.7, "#ff5a00");
+          gradient.addColorStop(1, "#e51b00");
+          context.fillStyle = gradient;
+          context.fillRect(0, 0, this.canvas.width, this.canvas.height);
+
+          for (var i = 0; i < 36; i++) {
+            var x = (i * 137 + Math.sin(time / 650 + i) * 24 + 512) % 512;
+            var y = (i * 79 + Math.cos(time / 850 + i * 2) * 16 + 256) % 256;
+            var radius = 18 + (i % 5) * 6;
+            var spot = context.createRadialGradient(x, y, 1, x, y, radius);
+            spot.addColorStop(0, i % 4 === 0 ? "rgba(255,245,120,0.95)" : "rgba(255,220,35,0.8)");
+            spot.addColorStop(0.45, "rgba(255,105,0,0.7)");
+            spot.addColorStop(1, "rgba(210,20,0,0)");
+            context.fillStyle = spot;
+            context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+          }
+
+          this.texture.needsUpdate = true;
+        },
+
+        tick: function (time) {
+          if (time - this.lastDraw < 90) return;
+          this.lastDraw = time;
+          this.drawFire(time);
+        },
+
+        remove: function () {
+          this.el.removeEventListener("object3dset", this.applyTexture);
+          this.texture.dispose();
+        }
+      });
+
+      AFRAME.registerComponent("sun-corona", {
+        init: function () {
+          this.flames = [];
+          this.group = new THREE.Group();
+
+          for (var i = 0; i < 24; i++) {
+            var angle = (i / 24) * Math.PI * 2;
+            var height = 1.8 + ((i * 7) % 9) / 5;
+            var radius = 0.2 + ((i * 3) % 5) / 20;
+            var geometry = new THREE.ConeGeometry(radius, height, 7);
+            var color = i % 3 === 0 ? "#ffd34e" : "#ff5700";
+            var material = new THREE.MeshBasicMaterial({
+              color: color,
+              transparent: true,
+              opacity: 0.85,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false
+            });
+            var flame = new THREE.Mesh(geometry, material);
+
+            flame.position.set(Math.cos(angle) * 3.85, Math.sin(angle) * 3.85, 0.03);
+            flame.rotation.z = angle - Math.PI / 2;
+            flame.userData.phase = i * 0.73;
+            this.group.add(flame);
+            this.flames.push(flame);
+          }
+
+          this.el.object3D.add(this.group);
+        },
+
+        tick: function (time) {
+          this.flames.forEach(function (flame) {
+            var flicker = 0.75 + (Math.sin(time / 130 + flame.userData.phase) + 1) * 0.35;
+            flame.scale.y = flicker;
+          });
+        },
+
+        remove: function () {
+          this.group.traverse(function (object) {
+            if (object.isMesh) {
+              object.geometry.dispose();
+              object.material.dispose();
+            }
+          });
+          this.el.object3D.remove(this.group);
+        }
+      });
+    </script>
+  </head>
+  <body>
+    <a-scene
+      embedded
+      vr-mode-ui="enabled: false"
+      renderer="antialias: true; colorManagement: true"
+    >
+      <a-sky color="#000000"></a-sky>
+
+      <a-entity position="0 0 0" starfield></a-entity>
+
+      <a-entity position="-18 0 100">
+        <a-camera look-controls="enabled: false" wasd-controls="enabled: false" fov="50"></a-camera>
+      </a-entity>
+
+      <a-light type="ambient" color="#ffffff" intensity="1.5"></a-light>
+      <a-light type="point" color="#fff3c6" intensity="3.5" distance="80" decay="1" position="-18 0 8"></a-light>
+
+      <!-- Concentric orbit paths -->
+      <a-torus position="-18 0 -1" radius="7" tube="0.018" radius-tubular="0.018" arc="360" material="color: #4f75b9; opacity: 0.58; transparent: true"></a-torus>
+      <a-torus position="-18 0 -1" radius="10" tube="0.018" radius-tubular="0.018" arc="360" material="color: #4f75b9; opacity: 0.58; transparent: true"></a-torus>
+      <a-torus position="-18 0 -1" radius="13.5" tube="0.018" radius-tubular="0.018" arc="360" material="color: #4f75b9; opacity: 0.58; transparent: true"></a-torus>
+      <a-torus position="-18 0 -1" radius="17" tube="0.018" radius-tubular="0.018" arc="360" material="color: #4f75b9; opacity: 0.58; transparent: true"></a-torus>
+      <a-torus position="-18 0 -1" radius="21" tube="0.018" radius-tubular="0.018" arc="360" material="color: #4f75b9; opacity: 0.58; transparent: true"></a-torus>
+      <a-torus position="-18 0 -1" radius="25" tube="0.018" radius-tubular="0.018" arc="360" material="color: #4f75b9; opacity: 0.58; transparent: true"></a-torus>
+      <a-torus position="-18 0 -1" radius="29.5" tube="0.018" radius-tubular="0.018" arc="360" material="color: #4f75b9; opacity: 0.58; transparent: true"></a-torus>
+      <a-torus position="-18 0 -1" radius="34" tube="0.018" radius-tubular="0.018" arc="360" material="color: #4f75b9; opacity: 0.58; transparent: true"></a-torus>
+
+      <!-- SUN -->
+      <a-sphere
+        id="sun"
+        position="-18 0 1"
+        radius="5.2"
+        shader="flat"
+        color="#ffffff"
+        sun-fire
+        sun-corona
+        animation="property: rotation; to: 0 360 0; loop: true; dur: 22000; easing: linear"
+      ></a-sphere>
+      <a-text value="SUN" align="center" position="-18 -6.2 2" scale="6 6 6" color="#FFFFFF"></a-text>
+
+      <!-- Each planet is parented to a pivot at the Sun so it revolves while spinning. -->
+      <a-entity position="-18 0 1" animation="property: rotation; to: 0 0 360; loop: true; dur: 8000; easing: linear">
+        <a-sphere position="6.062 -3.5 1" radius="0.85" planet-texture="mercury" animation="property: rotation; to: 0 360 0; loop: true; dur: 7000; easing: linear"></a-sphere>
+        <a-text value="MERCURY" align="center" position="6.062 -5.5 1" scale="5.5 5.5 5.5" color="#FFFFFF" animation="property: rotation; to: 0 0 -360; loop: true; dur: 8000; easing: linear"></a-text>
+      </a-entity>
+
+      <a-entity position="-18 0 1" animation="property: rotation; to: 0 0 360; loop: true; dur: 12000; easing: linear">
+        <a-sphere position="9.063 4.226 1" radius="1.15" planet-texture="venus" animation="property: rotation; to: 0 360 0; loop: true; dur: 9000; easing: linear"></a-sphere>
+        <a-text value="VENUS" align="center" position="9.063 6.626 1" scale="5.5 5.5 5.5" color="#FFFFFF" animation="property: rotation; to: 0 0 -360; loop: true; dur: 12000; easing: linear"></a-text>
+      </a-entity>
+
+      <a-entity position="-18 0 1" animation="property: rotation; to: 0 0 360; loop: true; dur: 16000; easing: linear">
+        <a-sphere position="13.295 -2.344 1" radius="1.25" planet-texture="earth" animation="property: rotation; to: 0 360 0; loop: true; dur: 11000; easing: linear"></a-sphere>
+        <a-text value="EARTH" align="center" position="13.295 -4.644 1" scale="5.5 5.5 5.5" color="#FFFFFF" animation="property: rotation; to: 0 0 -360; loop: true; dur: 16000; easing: linear"></a-text>
+        <a-entity position="13.295 -2.344 1" animation="property: rotation; to: 0 0 360; loop: true; dur: 5000; easing: linear">
+          <a-sphere position="0 1.8 0" radius="0.38" planet-texture="moon"></a-sphere>
+          <a-text value="MOON" align="center" position="0 2.95 0" scale="4 4 4" color="#FFFFFF"></a-text>
+        </a-entity>
+      </a-entity>
+
+      <a-entity position="-18 0 1" animation="property: rotation; to: 0 0 360; loop: true; dur: 20000; easing: linear">
+        <a-sphere position="15.407 -7.184 1" radius="0.95" planet-texture="mars" animation="property: rotation; to: 0 360 0; loop: true; dur: 13000; easing: linear"></a-sphere>
+        <a-text value="MARS" align="center" position="15.407 -9.134 1" scale="5.5 5.5 5.5" color="#FFFFFF" animation="property: rotation; to: 0 0 -360; loop: true; dur: 20000; easing: linear"></a-text>
+      </a-entity>
+
+      <a-entity position="-18 0 1" animation="property: rotation; to: 0 0 360; loop: true; dur: 26000; easing: linear">
+        <a-sphere position="20.92 -1.83 1" radius="2.15" planet-texture="jupiter" animation="property: rotation; to: 0 360 0; loop: true; dur: 18000; easing: linear"></a-sphere>
+        <a-text value="JUPITER" align="center" position="20.92 -5.33 1" scale="5.5 5.5 5.5" color="#FFFFFF" animation="property: rotation; to: 0 0 -360; loop: true; dur: 26000; easing: linear"></a-text>
+      </a-entity>
+
+      <a-entity position="-18 0 1" animation="property: rotation; to: 0 0 360; loop: true; dur: 32000; easing: linear">
+        <a-sphere position="24.148 6.47 1" radius="1.85" planet-texture="saturn" animation="property: rotation; to: 0 360 0; loop: true; dur: 24000; easing: linear"></a-sphere>
+        <a-ring position="24.148 6.47 0.95" rotation="12 0 5" radius-inner="2.15" radius-outer="3.25" material="color: #d5c48a; side: double; transparent: true; opacity: 0.95"></a-ring>
+        <a-text value="SATURN" align="center" position="24.148 3.37 1" scale="5.5 5.5 5.5" color="#FFFFFF" animation="property: rotation; to: 0 0 -360; loop: true; dur: 32000; easing: linear"></a-text>
+      </a-entity>
+
+      <a-entity position="-18 0 1" animation="property: rotation; to: 0 0 360; loop: true; dur: 38000; easing: linear">
+        <a-sphere position="28.744 -6.636 1" radius="1.45" planet-texture="uranus" animation="property: rotation; to: 0 360 0; loop: true; dur: 28000; easing: linear"></a-sphere>
+        <a-text value="URANUS" align="center" position="28.744 -9.236 1" scale="5.5 5.5 5.5" color="#FFFFFF" animation="property: rotation; to: 0 0 -360; loop: true; dur: 38000; easing: linear"></a-text>
+      </a-entity>
+
+      <a-entity position="-18 0 1" animation="property: rotation; to: 0 0 360; loop: true; dur: 44000; easing: linear">
+        <a-sphere position="33.669 4.731 1" radius="1.35" planet-texture="neptune" animation="property: rotation; to: 0 360 0; loop: true; dur: 32000; easing: linear"></a-sphere>
+        <a-text value="NEPTUNE" align="center" position="33.669 2.231 1" scale="5.5 5.5 5.5" color="#FFFFFF" animation="property: rotation; to: 0 0 -360; loop: true; dur: 44000; easing: linear"></a-text>
+      </a-entity>
+    </a-scene>
+  </body>
+</html>
